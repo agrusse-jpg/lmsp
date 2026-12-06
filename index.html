@@ -1037,11 +1037,12 @@ function orderedChartCards(exclude){
 /* pinch / button zoom shared by the by-cycle bar charts */
 const ZOOM={burn:{z:1,sc:"burnScroll",svg:"burnSvg",draw:k=>drawBurn(k)},wt:{z:1,sc:"wtScroll",svg:"wtSvg",draw:k=>drawWeight(k)}};
 const BURN_H=196, BURN_TOP=24, BURN_BOT=166, BURN_MA="#1f4e8c";
+/* bars show cycle days only; alt-workout walks still count in the lifetime total (Everest, beer budget) */
 function burnData(){
   const curC=nextSeq().cycle;
   const by={}, walks={};
   store.log.forEach(e=>{
-    const w=e.workWalk; if(!w||!w.time||!w.dist)return;
+    const w=e.workWalk; if(e.alt||!w||!w.time||!w.dist)return;
     const k=walkKcal(w,bwAt(e.date));
     by[e.cycle]=(by[e.cycle]||0)+k; walks[e.cycle]=(walks[e.cycle]||0)+1;
   });
@@ -1051,7 +1052,7 @@ function burnData(){
     x.ma=prior.length===3?prior.reduce((a,p)=>a+p.k,0)/3:null;
   });
   return {cycles,curC,curK:by[curC]||0,curDays:store.log.filter(e=>e.cycle===curC&&!e.alt).length,
-    total:cycles.reduce((a,x)=>a+x.k,0)};
+    total:cumCal()};
 }
 function cycleBurnHTML(){
   const d=burnData(), cur=d.cycles[d.cycles.length-1];
