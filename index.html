@@ -191,7 +191,7 @@
   .switch::after{content:""; position:absolute; top:2px; left:2px; width:16px; height:16px; background:#fff; border-radius:50%; transition:.15s;}
   .switch.on::after{left:18px;}
   .addform{display:grid; grid-template-columns:1fr 1fr; gap:9px; margin-top:10px;}
-  .addform input,.addform select{padding:9px; border-radius:8px; border:1.5px solid var(--input-line); background:var(--input-bg); font-size:13.5px; font-family:inherit;}
+  .addform input,.addform select{min-width:0; width:100%; box-sizing:border-box; padding:9px; border-radius:8px; border:1.5px solid var(--input-line); background:var(--input-bg); font-size:13.5px; font-family:inherit;}
   .addform .full{grid-column:1/-1;}
   /* rest checklist */
   .rchk{display:flex; align-items:flex-start; gap:10px; padding:9px 0; border-top:1px solid var(--line); cursor:pointer;}
@@ -546,12 +546,14 @@ function bwHTML(p,pre,skip){
   <div style="display:flex;align-items:center;gap:10px"><input class="tinput" style="width:110px;font-size:16px;padding:9px" inputmode="decimal" id="${p}bw" value="${pre!=null?pre:""}" placeholder="lb" oninput="wwCalc('${p}')">
   <span class="subtle">lb${last?` · last: ${last.bw} (${fmtDate(last.date)})`:""}</span></div></div>`;
 }
+/* standard incline/vest set at the bottom of the Cycle tab; only pre-fills new walks, logged ones keep their own numbers */
+function walkStd(){return Object.assign({incline:18,vest:0},store.settings.walk);}
 function wwHTML(p,pre){
   return `<div class="card"><div class="exname">Work Walk <span class="chip">one entry per day</span></div>
   <div class="rule">Zone 2 · ACSM speed-aware calories · bodyweight ${hasWeighIns()?"from your latest weigh-in":store.settings.bodyweight+" lb (change in More)"}</div>
   <div class="grid" style="grid-template-columns:1fr 1fr 1fr 1fr">
-    <div><label>Incline %</label><input inputmode="decimal" id="${p}wwi" value="${pre?pre.incline??18:18}" oninput="wwCalc('${p}')"></div>
-    <div><label>Vest lb</label><input inputmode="decimal" id="${p}wwv" value="${pre?pre.vest??0:0}" oninput="wwCalc('${p}')"></div>
+    <div><label>Incline %</label><input inputmode="decimal" id="${p}wwi" value="${pre?pre.incline??18:walkStd().incline}" oninput="wwCalc('${p}')"></div>
+    <div><label>Vest lb</label><input inputmode="decimal" id="${p}wwv" value="${pre?pre.vest??0:walkStd().vest}" oninput="wwCalc('${p}')"></div>
     <div><label>Time min</label><input inputmode="decimal" id="${p}wwt" value="${pre&&pre.time!=null?pre.time:""}" oninput="wwCalc('${p}')"></div>
     <div><label>Dist mi</label><input inputmode="decimal" id="${p}wwd" value="${pre&&pre.dist!=null?pre.dist:""}" oninput="wwCalc('${p}')"></div>
   </div>
@@ -962,7 +964,8 @@ function cumCal(){
 function renderProgress(){
   const v=cumVert(),n=Math.floor(v/EVEREST);
   const kcal=cumCal(),beers=Math.floor(kcal/160);
-  const cyc=cycleChartBanks();
+  const focus=focusBanks(), focusIds=focus.map(b=>b.id);
+  const cyc=cycleChartBanks().filter(b=>!b.focus);
   let h=cycleCounterHTML()+`<div class="everest"><div style="font-size:12px;opacity:.85">CUMULATIVE VERTICAL — WORK WALKS</div>
   <div class="n">${Math.round(v).toLocaleString()} ft</div>
   <div style="font-size:13px">⛰ ${n} Everest${n===1?"":"s"} climbed · ${Math.round(((v%EVEREST)/EVEREST)*100)}% up #${n+1}</div>
@@ -970,14 +973,19 @@ function renderProgress(){
   h+=`<div class="everest" style="background:linear-gradient(135deg,#5c4500,#bf8f00)"><div style="font-size:12px;opacity:.85">BEER BUDGET — WORK WALKS ONLY</div>
   <div class="n">🍺 ${beers.toLocaleString()} beers</div>
   <div style="font-size:13px">${Math.round(kcal).toLocaleString()} kcal banked · ${(kcal/3500).toFixed(1)} lb fat offset · 160 kcal a beer</div></div>`;
+  const chips=`<div class="metricrow">${[["volume","Volume"],["firstset","First set"],["weight","Weight"]].map(([k,l])=>`<div class="mchip ${chartMetric===k?"on":""}" onclick="setMetric('${k}')">${l}</div>`).join("")}</div>`;
+  if(focus.length){
+    h+=`<h2>⭐ Key Focus Areas</h2>${chips}
+    <div class="subtle" style="margin:-2px 0 8px">${focus.length>1?"Press and hold a chart, then drag it up or down to reorder. ":""}Pick focus lifts in the Bank tab.</div>
+    <div id="focusList">${focus.map(b=>chartHTML(b)).join("")}</div>`;
+  }
   h+=cycleBurnHTML()+cycleWeightHTML();
-  h+=`<h2>Exercise charts</h2>
-  <div class="metricrow">${[["volume","Volume"],["firstset","First set"],["weight","Weight"]].map(([k,l])=>`<div class="mchip ${chartMetric===k?"on":""}" onclick="setMetric('${k}')">${l}</div>`).join("")}</div>`;
+  h+=`<h2>Exercise charts</h2>${chips}`;
   if(cyc.length){
     h+=`<div class="subtle" style="margin:-2px 0 8px"><b>This cycle</b> — exercises in your current 8-day lineup, in cycle order. Updates when you change the cycle.</div>`;
     cyc.forEach(b=>h+=chartHTML(b));
   }
-  const rest=orderedChartCards(cyc.map(b=>b.id));
+  const rest=orderedChartCards(cyc.map(b=>b.id).concat(focusIds));
   if(rest.length){
     h+=`<h2>Other charts</h2>
     <div class="subtle" style="margin:-2px 0 8px">Press and hold a chart, then drag it up or down to reorder.</div>`;
@@ -1015,6 +1023,11 @@ function cycleCounterHTML(){
   <div class="cb-top"><div><div class="cb-eyebrow">CYCLES COMPLETED</div><div class="cb-big">${completed}<span>cycle${completed===1?"":"s"}</span></div></div>
   <div class="cb-now"><div class="c">Cycle ${nx.cycle}</div><div class="d">${doneIn} of 8 days done · ${esc(dayLabel(nextType))} is next</div></div></div>
   <div class="cb-track">${segs}</div><div class="cb-labels">${labels}</div>${leak}</div>`;
+}
+/* lifts flagged "Focus area" in the Bank, in the dragged order; newly flagged ones land at the bottom */
+function focusBanks(){
+  const order=store.focusOrder||[], pos=b=>{const i=order.indexOf(b.id);return i<0?order.length:i;};
+  return store.bank.filter(b=>b.focus&&b.volume).sort((a,b)=>pos(a)-pos(b));
 }
 function cycleChartBanks(){
   const seen=new Set(), out=[];
@@ -1204,20 +1217,20 @@ function drawWeight(keep){
   if(keep)sc.scrollLeft=keep.ratio*W-keep.px;
   else sc.scrollLeft=W;
 }
-/* press-and-hold drag to reorder chart cards */
+/* press-and-hold drag to reorder chart cards; a card only moves within its own section */
 let chartDrag=null;
 function bindChartDrag(){
-  const list=document.getElementById("chartList"); if(!list)return;
-  list.querySelectorAll(".chartcard").forEach(card=>{
+  document.querySelectorAll("#focusList .chartcard, #chartList .chartcard").forEach(card=>{
     card.addEventListener("pointerdown",e=>{
       if(e.button)return;
       const sx=e.clientX, sy=e.clientY;
       const hold=setTimeout(()=>{cleanupPre();beginChartDrag(card,sy);},350);
       const pre=ev=>{if(!chartDrag&&Math.hypot(ev.clientX-sx,ev.clientY-sy)>10){clearTimeout(hold);cleanupPre();}};
       const up=()=>{clearTimeout(hold);cleanupPre();};
-      function cleanupPre(){document.removeEventListener("pointermove",pre);document.removeEventListener("pointerup",up);}
+      function cleanupPre(){document.removeEventListener("pointermove",pre);document.removeEventListener("pointerup",up);document.removeEventListener("pointercancel",up);}
       document.addEventListener("pointermove",pre);
       document.addEventListener("pointerup",up);
+      document.addEventListener("pointercancel",up);
     });
   });
 }
@@ -1256,8 +1269,8 @@ function chartDragEnd(){
   document.removeEventListener("pointerup",chartDragEnd);
   document.removeEventListener("pointercancel",chartDragEnd);
   chartDrag=null;
-  const list=document.getElementById("chartList");
-  store.chartOrder=[...list.children].map(c=>c.dataset.ex);
+  const list=card.parentElement;
+  store[list.id==="focusList"?"focusOrder":"chartOrder"]=[...list.children].map(c=>c.dataset.ex);
   commit();
   toast("Chart order saved");
 }
@@ -1287,7 +1300,19 @@ function renderCycle(){
     h+=`<select class="addsel" onchange="cycAdd(${di},this.value)"><option value="">＋ Add exercise from bank…</option>${opts}</select>
     <div class="cycsub">Default cardio <select onchange="cycCardio(${di},this.value)">${store.cardioOptions.map(c=>`<option ${c===d.cardio?"selected":""}>${esc(c)}</option>`).join("")}</select></div></div>`;
   });
+  const ws=walkStd();
+  h+=`<div class="card"><div class="exname">Standard work walk</div>
+  <div class="subtle" style="margin:2px 0 8px">Pre-fills every new work walk. You can still change it on any single day, and logged walks keep their own numbers.</div>
+  <div class="setrow"><div class="k">Incline (%)</div><input class="tinput" id="stdIncline" value="${ws.incline}" inputmode="decimal" onchange="setWalkStd('incline',this.value)"></div>
+  <div class="setrow"><div class="k">Vest weight (lb)</div><input class="tinput" id="stdVest" value="${ws.vest}" inputmode="decimal" onchange="setWalkStd('vest',this.value)"></div></div>`;
   $("#scr-cycle").innerHTML=h;
+}
+function setWalkStd(k,v){
+  const inc=k==="incline", t=String(v).trim(), n=t===""&&!inc?0:Number(t||NaN);
+  if(!(n>=0&&n<=(inc?40:150))){renderCycle();return toast(inc?"Incline should be 0–40%":"Vest should be 0–150 lb");}
+  store.settings.walk=Object.assign(walkStd(),{[k]:n});
+  commit();renderCycle();renderToday();
+  toast(`Standard work walk → ${store.settings.walk.incline}% · ${store.settings.walk.vest} lb vest`);
 }
 function cycAdd(di,id){if(!id)return;store.cycle[di].ex.push(id);commit();renderCycle();renderToday();renderProgress();toast(`${bankById(id).name} added to Day ${store.cycle[di].day} — tracked from its next occurrence`);}
 function cycRemove(di,i){const id=store.cycle[di].ex.splice(i,1)[0];commit();renderCycle();renderToday();renderProgress();toast(`${bankById(id)?bankById(id).name:"Exercise"} removed from Day ${store.cycle[di].day} — history unaffected`);}
@@ -1374,9 +1399,10 @@ function renderBank(){
       ${b.rule!=="display"?`<div class="cfgitem">Threshold <input class="tinput" style="width:52px" value="${b.thresh}" onchange="setThresh('${b.id}',this.value)"></div>
       <div class="cfgitem">Sets <input class="tinput" style="width:44px" value="${b.sets}" inputmode="numeric" onchange="setSets('${b.id}',this.value)"></div>`:""}
       <div class="cfgitem"><div class="switch ${b.volume?"on":""}" onclick="bankToggle(${i},'volume',this)"></div>Charts</div>
+      ${b.rule!=="display"?`<div class="cfgitem"><div class="switch ${b.focus?"on":""}" onclick="bankFocus(${i})"></div>Focus area</div>`:""}
       ${b.rule!=="display"?`<div class="cfgitem"><div class="switch ${b.weakSide?"on":""}" onclick="bankToggle(${i},'weakSide',this)"></div>Weak-side leads</div>`:""}
-      ${b.rule!=="display"?`<button class="btn ghost sm" onclick="openMusclePicker('${b.id}')">Muscles</button>`:""}
-      <button class="btn danger sm" onclick="bankDelete(${i})">Delete</button>
+      <div class="cfgitem">${b.rule!=="display"?`<button class="btn ghost sm" onclick="openMusclePicker('${b.id}')">Muscles</button>`:""}
+      <button class="btn danger sm" onclick="bankDelete(${i})">Delete</button></div>
     </div></div>`;});
   h+=`</div><h2>Add a new exercise</h2><div class="card"><div class="addform">
     <input class="full" id="nbName" placeholder="Exercise name (e.g. Feet-elevated push-ups)">
@@ -1387,7 +1413,19 @@ function renderBank(){
   </div></div>`;
   $("#scr-bank").innerHTML=h;
 }
-function bankToggle(i,k,el){store.bank[i][k]=!store.bank[i][k];el.classList.toggle("on");commit();renderToday();renderProgress();toast(`${store.bank[i].name}: ${k==="volume"?"charts":"weak-side mode"} ${store.bank[i][k]?"ON":"OFF"}`);}
+/* a focus lift needs its chart: focus ON turns Charts on, Charts OFF drops focus */
+function bankFocus(i){
+  const b=store.bank[i];
+  const order=focusBanks().map(x=>x.id).filter(id=>id!==b.id);
+  b.focus=!b.focus;
+  if(b.focus){b.volume=true;order.push(b.id);}
+  store.focusOrder=order;
+  commit();renderBank();renderProgress();
+  toast(b.focus?`${b.name}: now in Key Focus Areas`:`${b.name}: removed from Key Focus Areas`);
+}
+function bankToggle(i,k,el){
+  if(k==="volume"&&store.bank[i].focus){bankFocus(i);el=$("#scr-bank").querySelectorAll(".bankrow")[i].querySelector(".switch");}
+  store.bank[i][k]=!store.bank[i][k];el.classList.toggle("on");commit();renderToday();renderProgress();toast(`${store.bank[i].name}: ${k==="volume"?"charts":"weak-side mode"} ${store.bank[i][k]?"ON":"OFF"}`);}
 /* deleting from the bank never touches logged sessions; it only pulls the exercise out of the live cycle */
 function bankDelete(i){
   const b=store.bank[i];
