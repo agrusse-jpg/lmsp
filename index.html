@@ -974,12 +974,12 @@ function renderProgress(){
   <div class="n">🍺 ${beers.toLocaleString()} beers</div>
   <div style="font-size:13px">${Math.round(kcal).toLocaleString()} kcal banked · ${(kcal/3500).toFixed(1)} lb fat offset · 160 kcal a beer</div></div>`;
   const chips=`<div class="metricrow">${[["volume","Volume"],["firstset","First set"],["weight","Weight"]].map(([k,l])=>`<div class="mchip ${chartMetric===k?"on":""}" onclick="setMetric('${k}')">${l}</div>`).join("")}</div>`;
+  h+=cycleBurnHTML()+cycleWeightHTML();
   if(focus.length){
     h+=`<h2>⭐ Key Focus Areas</h2>${chips}
     <div class="subtle" style="margin:-2px 0 8px">${focus.length>1?"Press and hold a chart, then drag it up or down to reorder. ":""}Pick focus lifts in the Bank tab.</div>
     <div id="focusList">${focus.map(b=>chartHTML(b)).join("")}</div>`;
   }
-  h+=cycleBurnHTML()+cycleWeightHTML();
   h+=`<h2>Exercise charts</h2>${chips}`;
   if(cyc.length){
     h+=`<div class="subtle" style="margin:-2px 0 8px"><b>This cycle</b> — exercises in your current 8-day lineup, in cycle order. Updates when you change the cycle.</div>`;
