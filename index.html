@@ -728,7 +728,8 @@ function saveToday(){
   commit();renderAll();
   window.scrollTo(0,0);openSummary(store.log.length-1);
 }
-/* ---- session summary: each lift vs the last time it was done; shown after Save, reopenable from the Logged today card ---- */
+/* ---- session summary: each lift vs the last time it was done; shown after Save, reopenable from the Logged today card and History.
+   Everything is as of that entry (Everest, averages, cycle position). hist: "" = just saved, "list" = History list, "day" = calendar day sheet ---- */
 function compareLift(e,idx){
   const prior=[];
   for(let i=0;i<idx;i++){const x=store.log[i].entries.find(y=>y.exId===e.exId&&y.total>0);if(x)prior.push(x);}
@@ -744,28 +745,30 @@ function compareLift(e,idx){
   else if(w!=null&&atW.length>=2&&atW.every(x=>x.total<e.total))pr=`Most reps yet at ${w?w+" lb":"bodyweight"}`;
   return {e,p,kind,dW,dR,dS:nSets(e)-nSets(p),pr};
 }
-function sumRowHTML(c){
+function sumRowHTML(c,hist){
   const {e,p}=c, b=bankById(e.exId), lb=x=>x.wt==null||x.wt===""?"—":typeof x.wt==="number"?`${x.wt} lb`:esc(x.wt);
   const sets=x=>(x.sets||[]).filter(v=>v!=null).join(" / ");
   const sg=v=>(v>0?"+":"−")+Math.abs(v);
   const ch=c.kind==="first"?`${lb(e)} · ${e.total}`:c.dW?`${sg(c.dW)} lb`:c.dR?`${sg(c.dR)} rep${Math.abs(c.dR)===1?"":"s"}`:"same";
   const col=c.kind==="weight"||c.kind==="reps"?"#1d7a3c":c.kind==="down"?"#b86e00":"var(--muted)";
   const now=`${lb(e)} — ${sets(e)} = <b>${e.total}</b>`;
-  const was=p?`<br>Last time: ${lb(p)} — ${sets(p)} = ${p.total}${c.dS?` · ${Math.abs(c.dS)} ${c.dS<0?"fewer":"more"} set${Math.abs(c.dS)===1?"":"s"} today`:""}`:"";
+  const was=p?`<br>${hist?"Time before":"Last time"}: ${lb(p)} — ${sets(p)} = ${p.total}${c.dS?` · ${Math.abs(c.dS)} ${c.dS<0?"fewer":"more"} set${Math.abs(c.dS)===1?"":"s"} ${hist?"this time":"today"}`:""}`:"";
   const goal=!b||b.rule==="total"?`${e.total}/${e.thresh}`:`every set ${e.thresh}+`;
   return `<div class="sumrow"><div class="r1"><div class="nm">${esc(e.name)}</div><div class="ch" style="color:${col}">${ch}</div></div>
-  <div class="r2">${now}${was}</div>${e.flag?`<span class="sumbadge">🎯 ${goal} — go up next time</span>`:""}${c.pr?`<span class="sumbadge pr">🏆 ${c.pr}</span>`:""}</div>`;
+  <div class="r2">${now}${was}</div>${e.flag?`<span class="sumbadge">🎯 ${goal} — ${hist?"threshold hit":"go up next time"}</span>`:""}${c.pr?`<span class="sumbadge pr">🏆 ${c.pr}</span>`:""}</div>`;
 }
-function openSummary(idx){
+function openSummary(idx,hist){
   const e=store.log[idx]; if(!e)return;
-  const nx=nextSeq(), nt=dayLabel(cycleDay(nx.day).type), doneTo=e.alt?nx.day-1:e.day, full=!e.alt&&e.day>=8;
+  const nx=nextSeq(), nt=dayLabel(cycleDay(nx.day).type), upTo=store.log.slice(0,idx+1), prevSeq=upTo.filter(x=>!x.alt).pop();
+  const doneTo=prevSeq?(e.alt&&prevSeq.day>=8?0:prevSeq.day):0, full=!e.alt&&e.day>=8;
   const lifts=(e.entries||[]).filter(x=>x.total>0).map(x=>compareLift(x,idx));
   const up=lifts.filter(c=>c.kind==="weight"||c.kind==="reps").length, hits=lifts.filter(c=>c.e.flag).length;
   const cmp=lifts.filter(c=>c.kind!=="first").length;
-  const segs=store.cycle.map((d,i)=>`<div class="seg ${i<doneTo?"done":i===doneTo?"next":"todo"}" style="--c:${DAYSEG[d.type]||"#9aa3ad"}">${i<doneTo?"✓":i+1}</div>`).join("");
-  let h=`<div class="mhead"><div class="t">${storageOK?"Saved ✓":"⚠ Not saved on this device — export a backup"} · ${fmtDate(e.date)}</div><button class="icobtn" onclick="closeModal()">✕</button></div>
+  const typeOf=(d,i)=>{const x=store.log.find(y=>!y.alt&&y.cycle===e.cycle&&y.day===i+1);return x?x.type:d.type;};
+  const segs=store.cycle.map((d,i)=>`<div class="seg ${i<doneTo?"done":i===doneTo?"next":"todo"}" style="--c:${DAYSEG[typeOf(d,i)]||"#9aa3ad"}">${i<doneTo?"✓":i+1}</div>`).join("");
+  let h=`<div class="mhead"><div class="t">${hist?"Summary":storageOK?"Saved ✓":"⚠ Not saved on this device — export a backup"} · ${fmtDate(e.date)}</div><button class="icobtn" onclick="closeModal()">✕</button></div>
   <div class="cyclebanner"><div class="cb-top"><div><div class="cb-eyebrow">${full?"🏁 CYCLE COMPLETE":e.alt?"ALT WORKOUT":esc(dayLabel(e.type)).toUpperCase()+(e.type==="REST"?" DAY":" SESSION")+" COMPLETE"}</div>
-  <div class="cb-big" style="font-size:24px">${full?`Cycle ${e.cycle} done`:`Cycle ${e.cycle}<span>${e.alt?`stays on Day ${nx.day}`:`Day ${e.day} of 8 done`}</span>`}</div></div>
+  <div class="cb-big" style="font-size:24px">${full?`Cycle ${e.cycle} done`:`Cycle ${e.cycle}<span>${e.alt?`${hist?"stayed":"stays"} on Day ${doneTo+1}`:`Day ${e.day} of 8 done`}</span>`}</div></div>
   <div class="cb-now"><div class="c">#${(idx+1).toLocaleString()}</div><div class="d">days logged</div></div></div>
   <div class="cb-track">${segs}</div></div>`;
   if(full){
@@ -781,23 +784,23 @@ function openSummary(idx){
     <div class="sumtile"><div class="n">${Math.round(vol).toLocaleString()}</div><div class="l">lb moved</div></div></div>`;
     [["weight","⬆ Weight went up"],["reps","💪 More reps, same weight"],["held","＝ Held steady"],["down","▼ Down from last time"],["first","✦ First time logged"]].forEach(([k,t])=>{
       const g=lifts.filter(c=>c.kind===k);
-      if(g.length)h+=`<div class="card"><div class="sumsec">${t}</div>${g.map(sumRowHTML).join("")}</div>`;
+      if(g.length)h+=`<div class="card"><div class="sumsec">${t}</div>${g.map(c=>sumRowHTML(c,hist)).join("")}</div>`;
     });
   }
   const extra=[], w=e.workWalk;
   if(e.alt&&e.notes)extra.push(`📝 ${esc(e.notes)}`);
-  if(e.type==="REST"&&e.restChecks&&e.restChecks.length)extra.push(`🧘 ${e.restChecks.length} of ${store.restProtocol.length} protocol items done`);
+  if(e.type==="REST"&&e.restChecks&&e.restChecks.length)extra.push(`🧘 ${e.restChecks.length}${hist?"":` of ${store.restProtocol.length}`} protocol item${hist&&e.restChecks.length===1?"":"s"} done`);
   if(w&&w.dist){
-    const ft=w.dist*5280*(w.incline==null?18:w.incline)/100, k=walkKcal(w,bwAt(e.date)), v=cumVert();
+    const ft=w.dist*5280*(w.incline==null?18:w.incline)/100, k=walkKcal(w,bwAt(e.date)), v=upTo.reduce((a,x)=>a+(x.workWalk?(x.workWalk.dist||0)*5280*(x.workWalk.incline==null?18:x.workWalk.incline)/100:0),0);
     extra.push(`🥾 Work walk: ${k?`<b>${Math.round(k).toLocaleString()} kcal</b> · `:""}<b>${Math.round(ft).toLocaleString()} ft</b> climbed`);
-    extra.push(Math.floor(v/EVEREST)>Math.floor((v-ft)/EVEREST)?`🏔 <b>You just finished Everest #${Math.floor(v/EVEREST)}!</b>`:everestLine(0));
+    extra.push(Math.floor(v/EVEREST)>Math.floor((v-ft)/EVEREST)?`🏔 <b>${hist?"This walk":"You just"} finished Everest #${Math.floor(v/EVEREST)}!</b>`:everestLine(v-cumVert()));
   }
   if(typeof e.bw==="number"){
-    const ws=store.log.filter(x=>x.cycle===e.cycle&&typeof x.bw==="number");
-    extra.push(`⚖ ${e.bw} lb today · cycle ${e.cycle} average ${(ws.reduce((a,x)=>a+x.bw,0)/ws.length).toFixed(1)}`);
+    const ws=upTo.filter(x=>x.cycle===e.cycle&&typeof x.bw==="number");
+    extra.push(`⚖ ${e.bw} lb ${hist?"that day":"today"} · cycle ${e.cycle} average ${hist&&!full?"to that point ":""}${(ws.reduce((a,x)=>a+x.bw,0)/ws.length).toFixed(1)}`);
   }
   if(extra.length)h+=`<div class="card" style="font-size:13px;line-height:1.7">${extra.join("<br>")}</div>`;
-  h+=`<button class="btn primary" onclick="closeModal()">On to Day ${nx.day} — ${esc(nt)} →</button>`;
+  h+=hist==="day"?`<button class="btn primary" onclick="openDaySheet('${e.date}')">← Back to ${fmtDate(e.date)}</button>`:hist?`<button class="btn primary" onclick="closeModal()">← Back to History</button>`:`<button class="btn primary" onclick="closeModal()">On to Day ${nx.day} — ${esc(nt)} →</button>`;
   $("#modal").innerHTML=h;$("#modalwrap").classList.add("on");$("#modalwrap").scrollTop=0;
 }
 function entryTitle(e){return e.alt?"Alt workout":dayLabel(e.type);}
@@ -831,7 +834,8 @@ function entryCardHTML(i,open){
     <div class="s">${esc(summaryLine(d))}${flags?` · ${flags} ✓`:""}${d.workWalk&&d.workWalk.time?` · 🚶 ${d.workWalk.time}min`:""}</div></div>
     <div class="subtle">▾</div></div>
     <div class="hdetail">${dayDetail(d)}
-    <div class="btnrow" style="margin-top:10px"><button class="btn ghost sm" onclick="openEdit(${i})">Edit</button>
+    <div class="btnrow" style="margin-top:10px"><button class="btn ghost sm" onclick="openSummary(${i},'${open?"day":"list"}')">Summary</button>
+    <button class="btn ghost sm" onclick="openEdit(${i})">Edit</button>
     <button class="btn danger sm" onclick="deleteEntry(${i})">Delete</button></div></div></div>`;
 }
 /* ---- leakage: calendar days since first log (today only once logged) minus every logged day, alt workouts included ---- */
