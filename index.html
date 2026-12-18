@@ -228,6 +228,16 @@
   .sumrow .ch{font-size:13.5px; font-weight:800; white-space:nowrap; font-variant-numeric:tabular-nums;}
   .sumrow .r2{font-size:12px; color:var(--muted); margin-top:2px;}
   .sumbadge{display:inline-block; font-size:11.5px; font-weight:700; border-radius:6px; padding:2px 7px; margin:5px 6px 0 0; background:var(--flag-bg); color:#1d7a3c;}
+  .revbars{display:flex; align-items:flex-end; gap:6px; height:128px; margin-top:8px; border-bottom:1px solid var(--muted);}
+  .revbars .b{flex:1; min-width:0; max-width:46px; margin:0 auto; text-align:center; font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums;}
+  .revbars .b i{display:block; background:#a9c8e6; border-radius:4px 4px 0 0; margin-top:3px;}
+  .revbars .b.cur{color:var(--ink); font-weight:800;}
+  .revbars .b.cur i{background:var(--accent);}
+  .revlabs{display:flex; gap:6px; margin-top:4px;}
+  .revlabs div{flex:1; min-width:0; text-align:center; font-size:11px; color:var(--muted);}
+  .revlabs div.cur{color:var(--ink); font-weight:800;}
+  .revline{font-size:13px; line-height:1.5; padding:7px 0; border-top:1px solid var(--line);}
+  .sumtile .x{font-size:11px; font-weight:700; margin-top:2px; color:var(--muted);}
   .sumbadge.pr{background:#fff3d1; color:#7a5c00;}
   @media(min-width:700px){ body{padding-bottom:20px;} nav{position:sticky; top:0; max-width:640px; margin:0 auto 6px; border:1px solid var(--line); border-radius:12px;} }
 </style>
@@ -733,6 +743,9 @@ function saveToday(){
 function compareLift(e,idx){
   const prior=[];
   for(let i=0;i<idx;i++){const x=store.log[i].entries.find(y=>y.exId===e.exId&&y.total>0);if(x)prior.push(x);}
+  return compareTo(e,prior);
+}
+function compareTo(e,prior){
   const wt=x=>typeof x.wt==="number"?x.wt:/^bw$/i.test(String(x.wt??"").trim())?0:null;
   const p=prior[prior.length-1], w=wt(e);
   if(!p)return {e,kind:"first"};
@@ -771,12 +784,6 @@ function openSummary(idx,hist){
   <div class="cb-big" style="font-size:24px">${full?`Cycle ${e.cycle} done`:`Cycle ${e.cycle}<span>${e.alt?`${hist?"stayed":"stays"} on Day ${doneTo+1}`:`Day ${e.day} of 8 done`}</span>`}</div></div>
   <div class="cb-now"><div class="c">#${(idx+1).toLocaleString()}</div><div class="d">days logged</div></div></div>
   <div class="cb-track">${segs}</div></div>`;
-  if(full){
-    const days=store.log.filter(x=>x.cycle===e.cycle), avg=c=>{const w=store.log.filter(x=>x.cycle===c&&typeof x.bw==="number");return w.length?w.reduce((a,x)=>a+x.bw,0)/w.length:null;};
-    const th=days.reduce((a,x)=>a+x.entries.filter(y=>y.flag).length,0);
-    const kc=days.reduce((a,x)=>a+(x.alt?0:walkKcal(x.workWalk,bwAt(x.date))),0), a1=avg(e.cycle), a0=avg(e.cycle-1);
-    h+=`<div class="card" style="border-left:5px solid var(--flag)"><div class="sumsec">Cycle ${e.cycle} totals</div><div class="r2" style="font-size:13px;line-height:1.6">🎯 ${th} threshold${th===1?"":"s"} hit<br>🔥 ${Math.round(kc).toLocaleString()} kcal from work walks${a1!=null?`<br>⚖ ${a1.toFixed(1)} lb average${a0!=null?` (${a1>=a0?"+":"−"}${Math.abs(a1-a0).toFixed(1)} vs cycle ${e.cycle-1})`:""}`:""}</div></div>`;
-  }
   if(lifts.length){
     const vol=lifts.reduce((a,c)=>a+(typeof c.e.wt==="number"?c.e.wt*c.e.total:0),0);
     h+=`<div class="sumtiles"><div class="sumtile"><div class="n" style="color:#1d7a3c">${up}<span style="font-size:13px;color:var(--muted)"> of ${cmp}</span></div><div class="l">lifts progressed</div></div>
@@ -800,9 +807,121 @@ function openSummary(idx,hist){
     extra.push(`⚖ ${e.bw} lb ${hist?"that day":"today"} · cycle ${e.cycle} average ${hist&&!full?"to that point ":""}${(ws.reduce((a,x)=>a+x.bw,0)/ws.length).toFixed(1)}`);
   }
   if(extra.length)h+=`<div class="card" style="font-size:13px;line-height:1.7">${extra.join("<br>")}</div>`;
-  h+=hist==="day"?`<button class="btn primary" onclick="openDaySheet('${e.date}')">← Back to ${fmtDate(e.date)}</button>`:hist?`<button class="btn primary" onclick="closeModal()">← Back to History</button>`:`<button class="btn primary" onclick="closeModal()">On to Day ${nx.day} — ${esc(nt)} →</button>`;
+  if(full)h+=`<button class="btn primary" style="margin-bottom:8px" onclick="openCycleReview(${idx},'${hist||""}')">🏁 ${hist?"":"See "}Cycle ${e.cycle} in review →</button>`;
+  h+=full&&!hist?"":hist==="day"?`<button class="btn primary" onclick="openDaySheet('${e.date}')">← Back to ${fmtDate(e.date)}</button>`:hist?`<button class="btn primary" onclick="closeModal()">← Back to History</button>`:`<button class="btn primary" onclick="closeModal()">On to Day ${nx.day} — ${esc(nt)} →</button>`;
   $("#modal").innerHTML=h;$("#modalwrap").classList.add("on");$("#modalwrap").scrollTop=0;
 }
+/* ---- cycle in review: opened from the Day 8 summary (just saved, or any old Day 8 in History) ---- */
+function cycleStats(c){
+  const days=store.log.filter(x=>x.cycle===c), seq=days.filter(x=>!x.alt);
+  const r={c,n:seq.length,alts:days.length-seq.length,vol:0,reps:0,sets:0,flags:0,kcal:0,altKcal:0,ft:0,bw:null,first:seq.length?seq[0].date:null,last:seq.length?seq[seq.length-1].date:null};
+  days.forEach(x=>{
+    x.entries.forEach(y=>{
+      if(!(y.total>0))return;
+      r.reps+=y.total; r.sets+=(y.sets||[]).filter(v=>v!=null).length; if(y.flag)r.flags++;
+      if(typeof y.wt==="number")r.vol+=y.wt*y.total;
+    });
+    const w=x.workWalk; if(!w)return;
+    const k=walkKcal(w,bwAt(x.date));
+    if(x.alt)r.altKcal+=k; else{r.kcal+=k; r.ft+=(w.dist||0)*5280*(w.incline==null?18:w.incline)/100;}
+  });
+  const ws=days.filter(x=>typeof x.bw==="number"); if(ws.length)r.bw=ws.reduce((a,x)=>a+x.bw,0)/ws.length;
+  return r;
+}
+/* each lift's last session of the cycle vs its last session before the cycle */
+function cycleLifts(c){
+  const before={}, now={};
+  store.log.forEach(x=>x.entries.forEach(y=>{
+    if(!(y.total>0))return;
+    if(x.cycle<c)(before[y.exId]=before[y.exId]||[]).push(y); else if(x.cycle===c)now[y.exId]=y;
+  }));
+  return Object.values(now).map(y=>Object.assign(compareTo(y,before[y.exId]||[]),{focus:!!(bankById(y.exId)||{}).focus}));
+}
+function openCycleReview(idx,hist){
+  const e=store.log[idx]; if(!e)return;
+  const c=e.cycle, all=[]; for(let i=1;i<=c;i++)all.push(cycleStats(i));
+  const me=all[c-1], pv=c>1&&all[c-2].n?all[c-2]:null, L=cycleLifts(c);
+  const cmp=L.filter(x=>x.kind!=="first"), up=cmp.filter(x=>x.kind==="weight"||x.kind==="reps"), N=v=>Math.round(v).toLocaleString();
+  /* "best yet" / "best since Cycle X" — only claimed with at least 3 earlier cycles behind it */
+  const best=k=>{
+    if(!(me[k]>0)||c<4)return null;
+    for(let i=c-2;i>=0;i--)if(all[i][k]>=me[k])return c-all[i].c>3?`most since Cycle ${all[i].c}`:null;
+    return "most ever";
+  };
+  let streak=0; for(let i=c-1;i>0&&all[i].vol>all[i-1].vol&&all[i-1].vol>0;i--)streak++;
+  const bV=best("vol"), bF=best("flags"), bK=best("kcal"), prs=L.filter(x=>x.pr==="Heaviest yet").length;
+  const climbed=f=>store.log.reduce((t,x)=>t+(f(x)&&x.workWalk?(x.workWalk.dist||0)*5280*(x.workWalk.incline==null?18:x.workWalk.incline)/100:0),0);
+  const v1=climbed(x=>x.cycle<=c), v0=climbed(x=>x.cycle<c), n1=Math.floor(v1/EVEREST), peak=n1>Math.floor(v0/EVEREST);
+  /* headline: an Everest always wins; otherwise rotate through whatever is true so it doesn't repeat every cycle */
+  const heads=[bV==="most ever"&&"Your biggest cycle yet",cmp.length>2&&up.length/cmp.length>=.6&&`${up.length} of ${cmp.length} lifts got stronger`,streak>=3&&`${streak} cycles of growth in a row`,bF==="most ever"&&"More thresholds than ever",bK==="most ever"&&"Your biggest walking cycle yet"].filter(Boolean);
+  const title=peak?`Everest #${n1} conquered`:heads.length?heads[c%heads.length]:"Another one in the books";
+  const segs=store.cycle.map((d,i)=>{const x=store.log.find(y=>!y.alt&&y.cycle===c&&y.day===i+1);return `<div class="seg ${x?"done":"todo"}" style="--c:${DAYSEG[x?x.type:d.type]||"#9aa3ad"}">${x?"✓":i+1}</div>`;}).join("");
+  const span=me.first?isoDayNum(me.last)-isoDayNum(me.first)+1:0, off=Math.max(0,span-me.n-me.alts);
+  const sd=iso=>new Date(iso+"T12:00").toLocaleDateString("en-US",{month:"short",day:"numeric"});
+  const vs=(k,pct)=>{if(!pv||!(pv[k]>0))return "&nbsp;";const d=me[k]-pv[k];if(!Math.round(d))return `same as C${c-1}`;return `<span${d>0?' style="color:#1d7a3c"':""}>${d>0?"▲":"▼"} ${pct?Math.max(1,Math.round(Math.abs(d)/pv[k]*100))+"%":N(Math.abs(d))} vs C${c-1}</span>`;};
+  let h=`<div class="mhead"><div class="t">Cycle ${c} in review</div><button class="icobtn" onclick="closeModal()">✕</button></div>
+  <div class="cyclebanner"><div class="cb-eyebrow">🏁 CYCLE ${c} · ${me.first?`${sd(me.first)} – ${sd(me.last)}`:""}</div><div class="cb-big" style="font-size:24px;margin-top:3px">${title}</div>
+  <div class="cb-track">${segs}</div>
+  <div class="cb-leak"><div style="font-size:12.5px;opacity:.9">${me.n} of 8 cycle days in ${span} calendar day${span===1?"":"s"}${me.alts?` · ${me.alts} alt workout${me.alts===1?"":"s"}`:""} · ${off?`${off} leakage day${off===1?"":"s"}`:"no leakage"}</div></div></div>`;
+  if(L.length)h+=`<div class="sumtiles"><div class="sumtile"><div class="n" style="color:#1d7a3c">${up.length}<span style="font-size:13px;color:var(--muted)"> of ${cmp.length}</span></div><div class="l">lifts stronger</div><div class="x">${prs?`🏆 ${prs} record${prs===1?"":"s"}`:"&nbsp;"}</div></div>
+  <div class="sumtile"><div class="n">🎯 ${me.flags}</div><div class="l">thresholds hit</div><div class="x">${vs("flags")}</div></div>
+  <div class="sumtile"><div class="n">${me.vol>=10000?Math.round(me.vol/1000)+"k":N(me.vol)}</div><div class="l">lb moved</div><div class="x">${vs("vol",true)}</div></div></div>`;
+  /* highlights */
+  const hi=[];
+  if(streak>=2)hi.push(`📈 <b>${streak} cycles in a row</b> moving more total weight than the one before`);
+  if(bV)hi.push(`🏋 Total weight moved: <b>${bV}</b>`);
+  if(bF)hi.push(`🎯 ${me.flags} thresholds: <b>${bF}</b>`);
+  if(bK)hi.push(`🔥 Work walk burn: <b>${bK}</b>`);
+  const score=x=>typeof x.wt==="number"&&x.wt>0?x.wt*(1+x.total/Math.max(1,(x.sets||[]).filter(v=>v!=null).length)/30):0;
+  const star=up.filter(x=>score(x.p)&&score(x.e)>score(x.p)).sort((a,b)=>score(b.e)/score(b.p)-score(a.e)/score(a.p))[0];
+  if(star)hi.push(`⭐ Lift of the cycle: <b>${esc(star.e.name)}</b>, ${star.p.wt} lb × ${star.p.total} → ${star.e.wt} lb × ${star.e.total}`);
+  if(hi.length)h+=`<div class="card"><div class="sumsec">Highlights</div>${hi.map(x=>`<div class="revline">${x}</div>`).join("")}</div>`;
+  /* trend strip */
+  const tr=all.slice(-8), mx=Math.max(...tr.map(x=>x.vol));
+  if(mx>0&&tr.length>1){
+    const k=v=>v>=1000?Math.round(v/1000)+"k":Math.round(v);
+    h+=`<div class="card"><div class="sumsec">Total weight moved per cycle (lb)</div><div class="subtle">${N(me.vol)} lb this cycle, about ${N(me.vol/2000)} tons over ${N(me.sets)} sets and ${N(me.reps)} reps</div>
+    <div class="revbars" role="img" aria-label="${tr.map(x=>`Cycle ${x.c}: ${N(x.vol)} lb`).join("; ")}">${tr.map(x=>`<div class="b${x.c===c?" cur":""}" title="Cycle ${x.c}: ${N(x.vol)} lb">${x.vol?k(x.vol):"—"}<i style="height:${Math.round(x.vol/mx*100)}px"></i></div>`).join("")}</div>
+    <div class="revlabs">${tr.map(x=>`<div class="${x.c===c?"cur":""}">C${x.c}</div>`).join("")}</div></div>`;
+  }
+  /* lift scoreboard */
+  if(L.length){
+    const lb=lbTxt, sg=v=>(v>0?"+":"−")+Math.abs(v);
+    const row=x=>{
+      const good=x.kind==="weight"||x.kind==="reps", ch=x.kind==="first"?"new":x.dW?`${sg(x.dW)} lb`:x.dR?`${sg(x.dR)} rep${Math.abs(x.dR)===1?"":"s"}`:"same";
+      return `<div class="sumrow"><div class="r1"><div class="nm">${x.focus?"⭐ ":""}${esc(x.e.name)}</div><div class="ch" style="color:${good?"#1d7a3c":x.kind==="down"?"#b86e00":"var(--muted)"}">${ch}</div></div>
+      <div class="r2">${x.p?`${lb(x.p)} × ${x.p.total} → `:""}<b>${lb(x.e)} × ${x.e.total}</b>${x.pr==="Heaviest yet"?" · 🏆 heaviest yet":""}</div></div>`;};
+    h+=`<div class="sub" style="margin:4px 2px 8px">Each lift's last session this cycle against its last one before it (weight × total reps).${L.some(x=>x.focus)?" ⭐ = focus lift.":""}</div>`;
+    [["weight","⬆ Weight went up"],["reps","💪 More reps, same weight"],["held","＝ Held steady"],["down","▼ Finished lower"],["first","✦ New this cycle"]].forEach(([k,t])=>{
+      const g=L.filter(x=>x.kind===k).sort((a,b)=>b.focus-a.focus);
+      if(g.length)h+=`<div class="card"><div class="sumsec">${t} (${g.length})</div>${g.map(row).join("")}</div>`;
+    });
+  }
+  /* work walks + body weight */
+  const ex=[];
+  if(me.kcal>0){
+    const p3=all.slice(0,-1).filter(x=>x.kcal>0).slice(-3), a=p3.length===3?p3.reduce((t,x)=>t+x.kcal,0)/3:null;
+    ex.push(`🔥 <b>${N(me.kcal)} kcal</b> on work walks${pv&&pv.kcal>0?` · ${vs("kcal")}`:""}${a?` · prior-3 avg ${N(a)}`:""}`);
+    const b=Math.floor((me.kcal+me.altKcal)/160);
+    ex.push(`🍺 <b>${b} beer${b===1?"":"s"}</b> banked${me.altKcal>0?` (with ${N(me.altKcal)} kcal from alt days)`:""}`);
+    ex.push(`⛰ <b>${N(v1-v0)} ft</b> climbed${peak?` · <b>finished Everest #${n1}!</b>`:` · ${Math.round((v1/EVEREST-n1)*100)}% up Everest #${n1+1}`}`);
+  }
+  if(me.bw!=null){
+    const f=all.find(x=>x.c>=WT_START&&x.c<c-1&&x.bw!=null), d=(a,l)=>`${Math.abs(me.bw-a)<.05?"same as":(me.bw>a?"+":"−")+Math.abs(me.bw-a).toFixed(1)+" vs"} ${l}`;
+    ex.push(`⚖ <b>${me.bw.toFixed(1)} lb</b> average${pv&&pv.bw!=null?` · ${d(pv.bw,"C"+(c-1))}`:""}${f?` · ${d(f.bw,"C"+f.c)}`:""}`);
+  }
+  if(ex.length)h+=`<div class="card"><div class="sumsec">Work walks &amp; body weight</div>${ex.map(x=>`<div class="revline">${x}</div>`).join("")}</div>`;
+  /* what's next */
+  const inLine=x=>hist||store.cycle.some(d=>d.ex.includes(x.e.exId));
+  const due=L.filter(x=>x.e.flag&&inLine(x)), near=L.filter(x=>{const b=bankById(x.e.exId);return !x.e.flag&&inLine(x)&&b&&b.rule==="total"&&x.e.thresh-x.e.total>0&&x.e.thresh-x.e.total<=2;});
+  if(due.length||near.length)h+=`<div class="card" style="border-left:5px solid var(--flag)"><div class="sumsec">${hist?`Heading into Cycle ${c+1}`:`Next up: Cycle ${c+1}`}</div>
+  ${due.length?`<div class="revline">⬆ <b>Ready for more weight:</b> ${due.map(x=>`${esc(x.e.name)} (from ${lbTxt(x.e)})`).join(", ")}</div>`:""}
+  ${near.length?`<div class="revline">🚪 <b>Within 2 reps of a threshold:</b> ${near.map(x=>`${esc(x.e.name)} (${x.e.total}/${x.e.thresh})`).join(", ")}</div>`:""}</div>`;
+  const nx=nextSeq();
+  h+=hist?`<button class="btn primary" onclick="openSummary(${idx},'${hist}')">← Back to Day 8</button>`:`<button class="btn primary" onclick="closeModal()">Start Cycle ${nx.cycle} — Day ${nx.day}: ${esc(dayLabel(cycleDay(nx.day).type))} →</button>`;
+  $("#modal").innerHTML=h;$("#modalwrap").classList.add("on");$("#modalwrap").scrollTop=0;
+}
+function lbTxt(x){return typeof x.wt==="number"?`${x.wt} lb`:x.wt?esc(x.wt):"—";}
 function entryTitle(e){return e.alt?"Alt workout":dayLabel(e.type);}
 function summaryLine(e){
   if(e.alt)return e.notes||"Alt workout";
