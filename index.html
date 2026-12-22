@@ -239,6 +239,7 @@
   .revline{font-size:13px; line-height:1.5; padding:7px 0; border-top:1px solid var(--line);}
   .sumtile .x{font-size:11px; font-weight:700; margin-top:2px; color:var(--muted);}
   .sumbadge.pr{background:#fff3d1; color:#7a5c00;}
+  @media(max-width:699px){ body.typing nav{display:none;} }
   @media(min-width:700px){ body{padding-bottom:20px;} nav{position:sticky; top:0; max-width:640px; margin:0 auto 6px; border:1px solid var(--line); border-radius:12px;} }
 </style>
 </head>
@@ -716,7 +717,7 @@ function toggleAlt(){
     if(!confirm(toAlt?"Switching to an alt workout discards the in-progress session draft. Continue?":"Going back discards the alt workout typed so far. Continue?"))return;
     store.draft=null;commit();
   }
-  todayMode=toAlt?"alt":"scheduled";renderToday();window.scrollTo(0,0);
+  todayMode=toAlt?"alt":"scheduled";renderToday();scrollTop0();
 }
 function saveToday(){
   const date=val("ndate")||todayISO();
@@ -727,7 +728,7 @@ function saveToday(){
     const alt=addAlt(date,notes,c.workWalk,c.bw);
     store.draft=null;todayMode="scheduled";
     commit();renderAll();
-    window.scrollTo(0,0);openSummary(store.log.indexOf(alt));return;
+    scrollTop0();openSummary(store.log.indexOf(alt));return;
   }
   const entry={id:"s"+(++store.meta.seq)+"-"+Date.now(),date,
     cycle:newCtx.seq.cycle,day:newCtx.seq.day,type:newCtx.type,
@@ -736,7 +737,7 @@ function saveToday(){
   store.draft=null;
   todayMode="scheduled";
   commit();renderAll();
-  window.scrollTo(0,0);openSummary(store.log.length-1);
+  scrollTop0();openSummary(store.log.length-1);
 }
 /* ---- session summary: each lift vs the last time it was done; shown after Save, reopenable from the Logged today card and History.
    Everything is as of that entry (Everest, averages, cycle position). hist: "" = just saved, "list" = History list, "day" = calendar day sheet ---- */
@@ -1760,7 +1761,7 @@ function renderAll(){renderToday();renderHistory();renderProgress();renderCycle(
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll("nav button").forEach(x=>x.classList.remove("on"));b.classList.add("on");
   document.querySelectorAll(".screen").forEach(s=>s.classList.remove("on"));
-  $("#scr-"+b.dataset.s).classList.add("on");window.scrollTo(0,0);
+  $("#scr-"+b.dataset.s).classList.add("on");scrollTop0();
   if(b.dataset.s==="progress"){drawBurn();drawWeight();}
 });
 $("#modalwrap").addEventListener("click",e=>{if(e.target.id==="modalwrap")closeModal();});
@@ -1768,6 +1769,25 @@ $("#modalwrap").addEventListener("click",e=>{if(e.target.id==="modalwrap")closeM
 $("#scr-today").addEventListener("input",e=>{if(e.target.matches("input,textarea"))draftSave();});
 $("#scr-today").addEventListener("change",e=>{if(e.target.matches("input,select"))draftSave();});
 $("#scr-today").addEventListener("click",e=>{if(e.target.closest(".cchip,.rchk"))draftSave();});
+/* iPhone keyboard fix: the fixed tab bar floats mid-page while the keyboard is up, and iOS can throw the page to the bottom
+   when the keyboard closes. Hide the bar while a field has focus; when focus leaves every field, put the page back where it was
+   unless the app itself scrolled on purpose (Save, tab switch). */
+let kbY=null, kbT=[];
+function scrollTop0(){kbY=null;window.scrollTo(0,0);}
+const isField=t=>!!(t&&t.matches&&t.matches('textarea,input:not([type=file]):not([type=checkbox]):not([type=radio])'));
+document.addEventListener("focusin",e=>{if(!isField(e.target))return;kbT.forEach(clearTimeout);kbT=[];document.body.classList.add("typing");});
+document.addEventListener("focusout",e=>{
+  if(!isField(e.target))return;
+  kbY=window.scrollY;
+  const settle=()=>{
+    if(isField(document.activeElement))return;
+    document.body.classList.remove("typing");
+    if(kbY!=null&&!$("#modalwrap").classList.contains("on")&&Math.abs(window.scrollY-kbY)>80)window.scrollTo(0,kbY);
+  };
+  kbT=[setTimeout(settle,60),setTimeout(settle,350),setTimeout(()=>{settle();kbY=null;},800)];
+});
+/* a finger scrolling the page means the user is moving it, so never snap back over that */
+document.addEventListener("touchmove",()=>{kbY=null;},{passive:true});
 loadStore();
 persist();
 renderAll();
